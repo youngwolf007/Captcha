@@ -1,0 +1,19 @@
+# .NET build artifacts
+backend/bin/
+backend/obj/
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+
+# User-specific files
+*.user
+*.suo
+.vs/
+
+# Rider/JetBrains
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
