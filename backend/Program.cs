@@ -1,13 +1,12 @@
 using System.Threading.RateLimiting;
 using CaptchaApi.Data;
-using CaptchaApi.Filters;
 using CaptchaApi.Services;
 using DNTCaptcha.Core;
 using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers(options => options.Filters.Add<CaptchaInputExtractorFilter>());
+builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
 
@@ -60,7 +59,6 @@ builder.Services.AddCors(opt =>
 
 builder.Services.AddSingleton<UserStore>();
 builder.Services.AddSingleton<CaptchaBindingStore>();
-builder.Services.AddScoped<CaptchaValidationService>();
 
 var app = builder.Build();
 
