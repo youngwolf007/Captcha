@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace CaptchaApi.Models;
 
-public class ResetPasswordRequest
+public class ResetPasswordRequest : CaptchaInput
 {
     [Required, EmailAddress]
     public string Email { get; set; } = string.Empty;
@@ -12,4 +12,5 @@ public class ResetPasswordRequest
 
     [Required]
     public string ConfirmPassword { get; set; } = string.Empty;
+
 }

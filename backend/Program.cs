@@ -1,12 +1,13 @@
 using System.Threading.RateLimiting;
 using CaptchaApi.Data;
+using CaptchaApi.Filters;
 using CaptchaApi.Services;
 using DNTCaptcha.Core;
 using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<CaptchaInputExtractorFilter>());
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
 
@@ -16,12 +17,7 @@ builder.Services.AddDNTCaptcha(options =>
            .WithNoise(baseFrequencyX: 0.015f, baseFrequencyY: 0.015f, numOctaves: 1, seed: 0)
            .WithEncryptionKey("D$3kP@9mXq!2nBv#7rLtYu8wZa5cFj6")
            .AbsoluteExpiration(minutes: 7)
-           .InputNames(new DNTCaptchaComponent
-           {
-               CaptchaHiddenInputName = "DNTCaptchaText",
-               CaptchaHiddenTokenName = "DNTCaptchaToken",
-               CaptchaInputName = "DNTCaptchaText"
-           })
+           .ShowExceptionsInResponse(builder.Environment.IsDevelopment())
            .Identifier("dntCaptcha"));
 
 builder.Services.AddSingleton<ICaptchaImageProvider, NoisyCaptchaImageProvider>();
@@ -64,6 +60,7 @@ builder.Services.AddCors(opt =>
 
 builder.Services.AddSingleton<UserStore>();
 builder.Services.AddSingleton<CaptchaBindingStore>();
+builder.Services.AddScoped<CaptchaValidationService>();
 
 var app = builder.Build();
 

@@ -7,27 +7,17 @@ namespace CaptchaApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class CaptchaController : ControllerBase
+public class CaptchaController(IDNTCaptchaApiProvider captchaApiProvider, CaptchaBindingStore bindingStore)
+    : ControllerBase
 {
-    private readonly IDNTCaptchaApiProvider _captchaApiProvider;
-    private readonly CaptchaBindingStore _bindingStore;
-
-    public CaptchaController(IDNTCaptchaApiProvider captchaApiProvider, CaptchaBindingStore bindingStore)
-    {
-        _captchaApiProvider = captchaApiProvider;
-        _bindingStore = bindingStore;
-    }
-
-    // email is required so the captcha is bound to the requesting email at generation time.
-    // A token generated for alice@example.com cannot be used for bob@example.com.
-    [HttpGet]
+    [HttpPost]
     [EnableRateLimiting("get-captcha")]
-    public IActionResult Get([FromQuery] string email)
+    public IActionResult Generate([FromBody] CaptchaRequest request)
     {
-        if (string.IsNullOrWhiteSpace(email))
-            return BadRequest(new { message = "Email is required to generate a captcha." });
+        if (string.IsNullOrWhiteSpace(request.Context))
+            return BadRequest(new { message = "A context value is required to generate a captcha." });
 
-        var result = _captchaApiProvider.CreateDNTCaptcha(new DNTCaptchaTagHelperHtmlAttributes
+        var result = captchaApiProvider.CreateDNTCaptcha(new DNTCaptchaTagHelperHtmlAttributes
         {
             DisplayMode = DisplayMode.SumOfTwoNumbers,
             Language = Language.English,
@@ -35,8 +25,10 @@ public class CaptchaController : ControllerBase
             Min = 1
         });
 
-        _bindingStore.Bind(result.DntCaptchaTokenValue, email);
+        bindingStore.Bind(result.DntCaptchaTokenValue, request.Context);
 
         return Ok(result);
     }
 }
+
+public record CaptchaRequest(string Context);

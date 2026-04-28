@@ -3,8 +3,16 @@ import './ResetPassword.css'
 
 const INITIAL_FORM = { email: '', newPassword: '', confirmPassword: '', captchaInput: '' }
 
-// Simple email format check — avoids loading captcha for clearly invalid input
 const isValidEmail = email => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+
+// Must match CaptchaInput.BuildContext() on the backend:
+// {prop_lower}={value_lower}:... sorted alphabetically by prop name
+function buildContext(fields) {
+  return Object.entries(fields)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k}=${(v ?? '').toLowerCase()}`)
+    .join(':')
+}
 
 export default function ResetPassword() {
   const [form, setForm] = useState(INITIAL_FORM)
@@ -13,16 +21,29 @@ export default function ResetPassword() {
   const [status, setStatus] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  // Track which email the current captcha was generated for
-  const captchaEmailRef = useRef('')
+  const captchaContextRef = useRef('')
 
-  const loadCaptcha = useCallback(async (email) => {
-    if (!isValidEmail(email)) return
+  const loadCaptcha = useCallback(async (email, newPassword, confirmPassword) => {
+    if (!isValidEmail(email) || !newPassword || !confirmPassword) return
+
+    const context = buildContext({
+      confirmpassword: confirmPassword,
+      email,
+      newpassword: newPassword
+    })
+
+    // Skip reload if context hasn't changed
+    if (context === captchaContextRef.current) return
+
     setCaptchaLoading(true)
     setCaptcha(null)
-    captchaEmailRef.current = email
+    captchaContextRef.current = context
     try {
-      const res = await fetch(`/api/captcha?email=${encodeURIComponent(email)}`)
+      const res = await fetch('/api/captcha', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ context })
+      })
       if (!res.ok) throw new Error()
       const data = await res.json()
       if (data.dntCaptchaImgUrl) {
@@ -43,20 +64,20 @@ export default function ResetPassword() {
     if (status?.type === 'error') setStatus(null)
   }
 
-  // Load (or reload) captcha when the email field loses focus with a valid email.
-  // Also reloads if the email changed since the last captcha was generated.
-  const handleEmailBlur = e => {
-    const email = e.target.value.trim()
-    if (isValidEmail(email) && email !== captchaEmailRef.current) {
-      loadCaptcha(email)
-    }
+  // Reload captcha whenever any main field loses focus, once all three are filled
+  const handleFieldBlur = () => {
+    const { email, newPassword, confirmPassword } = form
+    loadCaptcha(email.trim(), newPassword, confirmPassword)
   }
 
-  const handleRefresh = () => loadCaptcha(form.email.trim())
+  const handleRefresh = () => {
+    captchaContextRef.current = ''
+    loadCaptcha(form.email.trim(), form.newPassword, form.confirmPassword)
+  }
 
   const handleSubmit = async e => {
     e.preventDefault()
-
+    debugger;
     if (form.newPassword !== form.confirmPassword) {
       setStatus({ type: 'error', message: 'Passwords do not match.' })
       return
@@ -66,7 +87,7 @@ export default function ResetPassword() {
       return
     }
     if (!captcha) {
-      setStatus({ type: 'error', message: 'Captcha not loaded. Please enter your email first.' })
+      setStatus({ type: 'error', message: 'Captcha not loaded. Please fill all fields first.' })
       return
     }
 
@@ -74,19 +95,16 @@ export default function ResetPassword() {
     setStatus(null)
 
     try {
-      const params = new URLSearchParams({
-        DNTCaptchaInputName: 'DNTCaptchaText',
-        DNTCaptchaText: form.captchaInput,
-        DNTCaptchaToken: captcha.dntCaptchaTokenValue ?? ''
-      })
-
-      const res = await fetch(`/api/auth/reset-password?${params}`, {
+      const res = await fetch('/api/auth/reset-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
           email: form.email,
           newPassword: form.newPassword,
-          confirmPassword: form.confirmPassword
+          confirmPassword: form.confirmPassword,
+          DNTCaptchaToken: captcha.dntCaptchaTokenValue ?? '',
+          DNTCaptchaText: captcha.dntCaptchaTextValue ?? '',
+          DNTCaptchaInputText: form.captchaInput,
         })
       })
 
@@ -96,15 +114,16 @@ export default function ResetPassword() {
         setStatus({ type: 'success', message: data.message })
         setForm(INITIAL_FORM)
         setCaptcha(null)
-        captchaEmailRef.current = ''
+        captchaContextRef.current = ''
       } else {
         setStatus({ type: 'error', message: data.message || 'Something went wrong.' })
-        // Always refresh captcha after a failed attempt
-        loadCaptcha(form.email.trim())
+        captchaContextRef.current = ''
+        loadCaptcha(form.email.trim(), form.newPassword, form.confirmPassword)
       }
     } catch {
       setStatus({ type: 'error', message: 'Network error. Please try again.' })
-      loadCaptcha(form.email.trim())
+      captchaContextRef.current = ''
+      loadCaptcha(form.email.trim(), form.newPassword, form.confirmPassword)
     } finally {
       setSubmitting(false)
     }
@@ -140,7 +159,7 @@ export default function ResetPassword() {
               type="email"
               value={form.email}
               onChange={handleChange}
-              onBlur={handleEmailBlur}
+              onBlur={handleFieldBlur}
               placeholder="you@example.com"
               required
               autoComplete="email"
@@ -156,6 +175,7 @@ export default function ResetPassword() {
                 type={showPassword ? 'text' : 'password'}
                 value={form.newPassword}
                 onChange={handleChange}
+                onBlur={handleFieldBlur}
                 placeholder="Min. 8 characters"
                 required
                 minLength={8}
@@ -181,6 +201,7 @@ export default function ResetPassword() {
                 type={showPassword ? 'text' : 'password'}
                 value={form.confirmPassword}
                 onChange={handleChange}
+                onBlur={handleFieldBlur}
                 placeholder="Repeat password"
                 required
                 autoComplete="new-password"
@@ -206,7 +227,7 @@ export default function ResetPassword() {
                 />
               ) : (
                 <div className="rp-captcha-placeholder rp-captcha-placeholder--error">
-                  Failed to load
+                  Fill all fields above to load captcha
                 </div>
               )}
               <button

@@ -2,8 +2,8 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace CaptchaApi.Data;
 
-// Binds a captcha token to the email it was generated for.
-// Prevents using a captcha solved for site A on email B (relay attack).
+// Binds a captcha token to an arbitrary context string supplied by the caller.
+// Prevents replaying a captcha solved in one form/context against a different one.
 public class CaptchaBindingStore
 {
     private readonly IMemoryCache _cache;
@@ -11,18 +11,18 @@ public class CaptchaBindingStore
 
     public CaptchaBindingStore(IMemoryCache cache) => _cache = cache;
 
-    public void Bind(string captchaToken, string email) =>
-        _cache.Set(Prefix + captchaToken, email.ToLowerInvariant(), TimeSpan.FromMinutes(7));
+    public void Bind(string captchaToken, string context) =>
+        _cache.Set(Prefix + captchaToken, context, TimeSpan.FromMinutes(7));
 
-    // Returns true only if token exists AND was bound to this exact email.
-    // Removes the binding on first call (one-time use, mirrors DNTCaptcha's own behaviour).
-    public bool ConsumeAndValidate(string captchaToken, string email)
+    // Returns true only if the token exists AND was bound to this exact context.
+    // Removes the binding on first call (one-time use).
+    public bool ConsumeAndValidate(string captchaToken, string context)
     {
         var key = Prefix + captchaToken;
-        if (!_cache.TryGetValue<string>(key, out var boundEmail))
+        if (!_cache.TryGetValue<string>(key, out var boundContext))
             return false;
 
         _cache.Remove(key);
-        return string.Equals(boundEmail, email.ToLowerInvariant(), StringComparison.Ordinal);
+        return string.Equals(boundContext, context, StringComparison.Ordinal);
     }
 }
